@@ -18,9 +18,13 @@ export class AuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const roles = this.reflector.get(Roles, context.getHandler());
-    const request = context.switchToHttp().getRequest();
+    const http = context.switchToHttp();
+    const request = http.getRequest();
 
-    const authUser = await this.authService.resolveRequestUser(request);
+    const authUser = await this.authService.resolveRequestUser(
+      request,
+      http.getResponse(),
+    );
 
     if (!authUser) {
       throw new UnauthorizedException('Authentication required');
@@ -29,10 +33,6 @@ export class AuthGuard implements CanActivate {
     request.userId = authUser.userId;
     request.roles = authUser.roles;
 
-    return (
-      !roles ||
-      !roles.length ||
-      hasAnyRole(authUser.roles, roles)
-    );
+    return !roles || !roles.length || hasAnyRole(authUser.roles, roles);
   }
 }

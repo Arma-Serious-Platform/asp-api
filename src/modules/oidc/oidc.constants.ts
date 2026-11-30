@@ -70,5 +70,7 @@ export const OIDC_TTL = {
   Interaction: 10 * 60,
   RefreshToken: 30 * DAY,
   Grant: 30 * DAY,
-  Session: SESSION_MAX_AGE_DAYS * DAY,
+  // Must be a positive integer. Without a max age (0) the provider's own
+  // session just outlives any VTG session: every OIDC step checks that one.
+  Session: Math.ceil((SESSION_MAX_AGE_DAYS || 365) * DAY),
 };
