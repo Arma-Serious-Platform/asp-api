@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
-import { Request } from 'express';
+import { Request, Response } from 'express';
 import { AuthService } from 'src/modules/auth/auth.service';
 
 /**
@@ -13,10 +13,14 @@ export class OptionalAuthGuard implements CanActivate {
   constructor(private readonly authService: AuthService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context
-      .switchToHttp()
-      .getRequest<Request & { userId?: string; roles?: UserRole[] }>();
-    const authUser = await this.authService.resolveRequestUser(request);
+    const http = context.switchToHttp();
+    const request = http.getRequest<
+      Request & { userId?: string; roles?: UserRole[] }
+    >();
+    const authUser = await this.authService.resolveRequestUser(
+      request,
+      http.getResponse<Response>(),
+    );
 
     if (authUser) {
       request.userId = authUser.userId;

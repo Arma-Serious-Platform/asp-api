@@ -40,7 +40,13 @@ export type ResolvedSessionUser = ResolvedAuthUser & {
   sessionId: string;
   /** When the user logged in to create this session. */
   loggedInAt: Date;
+  /** Set when this request extended the session; the cookie must follow. */
+  refreshedExpiresAt?: Date;
 };
+
+// The sliding expiry moves forward at most this often, so an active session
+// is not rewritten (and its cookie not re-sent) on every request.
+const SESSION_REFRESH_THRESHOLD_MS = 60 * 60 * 1000;
 
 type HandshakeLike = {
   headers?: {
@@ -73,6 +79,11 @@ export class AuthService {
     const ttlMs = SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
     const maxAgeMs = SESSION_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
     const slidingExpiresAt = new Date(Date.now() + ttlMs);
+
+    if (SESSION_MAX_AGE_DAYS === 0) {
+      return slidingExpiresAt;
+    }
+
     const maxExpiresAt = new Date(createdAt.getTime() + maxAgeMs);
 
     return slidingExpiresAt < maxExpiresAt ? slidingExpiresAt : maxExpiresAt;
@@ -360,7 +371,14 @@ export class AuthService {
     const nextExpiresAt = this.getSessionExpiresAt(session.createdAt);
     const now = new Date();
 
-    if (touch && nextExpiresAt > session.expiresAt) {
+    let refreshedExpiresAt: Date | undefined;
+
+    if (
+      touch &&
+      nextExpiresAt.getTime() - session.expiresAt.getTime() >
+        SESSION_REFRESH_THRESHOLD_MS
+    ) {
+      refreshedExpiresAt = nextExpiresAt;
       await this.prisma.userSession.update({
         where: { id: session.id },
         data: {
@@ -383,10 +401,19 @@ export class AuthService {
       roles: session.user.roles,
       sessionId: session.id,
       loggedInAt: session.createdAt,
+      refreshedExpiresAt,
     };
   }
 
-  async resolveRequestUser(req: Request): Promise<ResolvedAuthUser | null> {
+  /**
+   * `res` lets a cookie session that this request extended re-send its
+   * cookie with the new expiry; otherwise the browser drops the cookie at the
+   * expiry it got on login, while the session itself is still alive.
+   */
+  async resolveRequestUser(
+    req: Request,
+    res?: Response,
+  ): Promise<ResolvedAuthUser | null> {
     const authHeader = req.headers.authorization;
 
     if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
@@ -399,7 +426,13 @@ export class AuthService {
 
     const sessionId = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
     if (sessionId) {
-      return this.resolveUserFromSession(sessionId);
+      const sessionUser = await this.resolveUserFromSession(sessionId);
+
+      if (sessionUser?.refreshedExpiresAt && res && !res.headersSent) {
+        this.setSessionCookie(res, sessionId, sessionUser.refreshedExpiresAt);
+      }
+
+      return sessionUser;
     }
 
     return null;
