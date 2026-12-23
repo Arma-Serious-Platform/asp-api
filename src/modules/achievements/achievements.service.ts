@@ -6,8 +6,8 @@ import {
 } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { Multer } from 'multer';
-import { ASP_BUCKET } from 'src/infrastructure/minio/minio.lib';
-import { MinioService } from 'src/infrastructure/minio/minio.service';
+import { ASP_BUCKET } from 'src/infrastructure/storage/storage.lib';
+import { StorageService } from 'src/infrastructure/storage/storage.service';
 import { PrismaService } from 'src/infrastructure/prisma/prisma.service';
 import { hasAnyRole } from 'src/shared/utils/user-roles';
 import { CreateAchievementDto } from './dto/create-achievement.dto';
@@ -19,7 +19,7 @@ const MANAGE_ROLES: UserRole[] = [UserRole.OWNER, UserRole.SERVER_ADMIN];
 export class AchievementsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly minioService: MinioService,
+    private readonly storageService: StorageService,
   ) {}
 
   private readonly includeIcon = {
@@ -69,7 +69,7 @@ export class AchievementsService {
       throw new BadRequestException('Achievement with this title already exists');
     }
 
-    const uploadedIcon = await this.minioService.uploadFile(ASP_BUCKET.ACHIEVEMENT_ICONS, icon);
+    const uploadedIcon = await this.storageService.uploadFile(ASP_BUCKET.ACHIEVEMENT_ICONS, icon);
 
     return this.prisma.achievement.create({
       data: {
@@ -110,7 +110,7 @@ export class AchievementsService {
     }
 
     const uploadedIcon = icon
-      ? await this.minioService.uploadFile(ASP_BUCKET.ACHIEVEMENT_ICONS, icon)
+      ? await this.storageService.uploadFile(ASP_BUCKET.ACHIEVEMENT_ICONS, icon)
       : null;
 
     const updated = await this.prisma.achievement.update({
@@ -124,7 +124,7 @@ export class AchievementsService {
     });
 
     if (uploadedIcon && achievement.iconId) {
-      await this.minioService.deleteFile(achievement.iconId);
+      await this.storageService.deleteFile(achievement.iconId);
     }
 
     return updated;
@@ -148,7 +148,7 @@ export class AchievementsService {
     });
 
     if (achievement.iconId) {
-      await this.minioService.deleteFile(achievement.iconId);
+      await this.storageService.deleteFile(achievement.iconId);
     }
 
     return { id };

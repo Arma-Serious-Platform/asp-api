@@ -11,9 +11,11 @@ import { requestIdMiddleware } from './shared/middleware/request-id.middleware';
 import cookieParser from 'cookie-parser';
 import { PublicApiModule } from './modules/public-api/public-api.module';
 import { mountOidcProvider } from './modules/oidc/oidc-mount';
+import { rewriteLegacyPublicUrlsOnStart } from './infrastructure/storage/public-url-rewrite';
 
 async function bootstrap() {
   await seed();
+  await rewriteLegacyPublicUrlsOnStart(new Logger('PublicUrls'));
   const app = await NestFactory.create(AppModule);
   const { httpAdapter } = app.get(HttpAdapterHost);
   app.use(requestIdMiddleware);

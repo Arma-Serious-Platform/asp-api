@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { Multer } from 'multer';
-import { MinioService } from 'src/infrastructure/minio/minio.service';
+import { StorageService } from 'src/infrastructure/storage/storage.service';
 import { normalizeJsonValue } from 'src/utils/normalize-json-value';
 import { uploadAttachmentFiles, UploadedAttachmentInput } from './upload-attachments';
 import { ATTACHMENT_MAX_COUNT } from './validate-attachments';
@@ -52,13 +52,13 @@ export const validateAttachmentUpdateCount = (
 };
 
 export const syncAttachmentUpdates = async (options: {
-  minioService: MinioService;
+  storageService: StorageService;
   existing: ExistingAttachment[];
   removedAttachmentIds: string[];
   newFiles: Multer.File[];
   deleteAttachment: (attachmentId: string) => Promise<unknown>;
 }): Promise<UploadedAttachmentInput[]> => {
-  const { minioService, existing, removedAttachmentIds, newFiles, deleteAttachment } = options;
+  const { storageService, existing, removedAttachmentIds, newFiles, deleteAttachment } = options;
   const removedSet = new Set(removedAttachmentIds);
 
   validateAttachmentUpdateCount(existing, removedAttachmentIds, newFiles.length);
@@ -69,8 +69,8 @@ export const syncAttachmentUpdates = async (options: {
     }
 
     await deleteAttachment(attachment.id);
-    await minioService.deleteFile(attachment.fileId);
+    await storageService.deleteFile(attachment.fileId);
   }
 
-  return uploadAttachmentFiles(minioService, newFiles);
+  return uploadAttachmentFiles(storageService, newFiles);
 };

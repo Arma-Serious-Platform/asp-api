@@ -95,7 +95,7 @@ export async function isAllowedAttachmentFile(
 }
 
 /**
- * Object headers for MinIO: media is served inline with its real type so
+ * Object headers for the storage: media is served inline with its real type so
  * previews keep working; everything else is always downloaded.
  */
 export function buildStorageHeaders(

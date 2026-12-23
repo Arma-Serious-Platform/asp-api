@@ -4,7 +4,7 @@ import { UsersController } from './users.controller';
 import { PrismaModule } from 'src/infrastructure/prisma/prisma.module';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule } from '@nestjs/config';
-import { MinioModule } from 'src/infrastructure/minio/minio.module';
+import { StorageModule } from 'src/infrastructure/storage/storage.module';
 import { UsersHistoryService } from './users-history.service';
 import { UsersBanExpirationService } from './users-ban-expiration.service';
 import { UserRestrictionsService } from './user-restrictions.service';
@@ -15,7 +15,7 @@ import { OcapStatsModule } from 'src/infrastructure/ocap-stats/ocap-stats.module
   imports: [
     ConfigModule.forRoot(),
     PrismaModule,
-    MinioModule,
+    StorageModule,
     OcapStatsModule,
     JwtModule.register({
       secret: process.env.JWT_SECRET,
