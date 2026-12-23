@@ -1,3 +1,7 @@
+/**
+ * Top-level folders inside the single S3 bucket (`S3_BUCKET`). They used to be
+ * separate MinIO buckets, hence the name and the `File.bucket` column.
+ */
 export enum ASP_BUCKET {
   AVATARS = 'user-avatars',
   SQUADS = 'squads-logos',

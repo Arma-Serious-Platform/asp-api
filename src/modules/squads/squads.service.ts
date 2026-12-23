@@ -8,8 +8,8 @@ import { CreateSquadDto } from './dto/create-squad.dto';
 import { InviteToSquadDto } from './dto/invite-to-squad.dto';
 import { Prisma, SquadInviteStatus, SquadRole, UserHistoryEventType, NotificationGroup, NotificationType } from '@prisma/client';
 import { FindSquadsDto } from './dto/find-squads.dto';
-import { ASP_BUCKET } from 'src/infrastructure/minio/minio.lib';
-import { MinioService } from 'src/infrastructure/minio/minio.service';
+import { ASP_BUCKET } from 'src/infrastructure/storage/storage.lib';
+import { StorageService } from 'src/infrastructure/storage/storage.service';
 import { UpdateSquadDto } from './dto/update-squad.dto';
 import { KickFromSquadDto } from './dto/kick-from-squad.dto';
 import { UpdateMySquadDto } from './dto/update-my-squad.dto';
@@ -28,7 +28,7 @@ function isUuidParam(value: string): boolean {
 export class SquadsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly minioService: MinioService,
+    private readonly storageService: StorageService,
     private readonly usersHistoryService: UsersHistoryService,
     private readonly notificationsService: NotificationsService,
     private readonly realtime: RealtimeService,
@@ -303,7 +303,7 @@ export class SquadsService {
       });
 
       if (logo) {
-        const url = await this.minioService.uploadFile(
+        const url = await this.storageService.uploadFile(
           ASP_BUCKET.SQUADS,
           logo,
         );
@@ -394,7 +394,7 @@ export class SquadsService {
       });
 
       if (logo) {
-        const url = await this.minioService.uploadFile(
+        const url = await this.storageService.uploadFile(
           ASP_BUCKET.SQUADS,
           logo,
         );
@@ -454,7 +454,7 @@ export class SquadsService {
       });
 
       if (logo) {
-        const url = await this.minioService.uploadFile(
+        const url = await this.storageService.uploadFile(
           ASP_BUCKET.SQUADS,
           logo,
         );

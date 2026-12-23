@@ -23,7 +23,7 @@ import { FindGamePlanCommentsDto } from './dto/find-game-plan-comments.dto';
 import { FindGamePlansDto } from './dto/find-game-plans.dto';
 import { HeadquartersGateway } from './headquarters.gateway';
 import { hasAnyRole } from 'src/shared/utils/user-roles';
-import { MinioService } from 'src/infrastructure/minio/minio.service';
+import { StorageService } from 'src/infrastructure/storage/storage.service';
 import { Multer } from 'multer';
 import {
   attachmentInclude,
@@ -113,7 +113,7 @@ export class HeadquartersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly headquartersGateway: HeadquartersGateway,
-    private readonly minioService: MinioService,
+    private readonly storageService: StorageService,
     private readonly userRestrictionsService: UserRestrictionsService,
     private readonly notificationsService: NotificationsService,
   ) {}
@@ -1112,7 +1112,7 @@ export class HeadquartersService {
     }
 
     const uploadedAttachments = await uploadAttachmentFiles(
-      this.minioService,
+      this.storageService,
       attachmentFiles,
     );
 
@@ -1215,7 +1215,7 @@ export class HeadquartersService {
       dto.removedAttachmentIds,
     );
     const uploadedAttachments = await syncAttachmentUpdates({
-      minioService: this.minioService,
+      storageService: this.storageService,
       existing: comment.attachments,
       removedAttachmentIds,
       newFiles: attachmentFiles,
@@ -1281,7 +1281,7 @@ export class HeadquartersService {
     });
 
     for (const fileId of fileIds) {
-      await this.minioService.deleteFile(fileId);
+      await this.storageService.deleteFile(fileId);
     }
 
     this.headquartersGateway.emitCommentDeleted(comment.gamePlanId, commentId);

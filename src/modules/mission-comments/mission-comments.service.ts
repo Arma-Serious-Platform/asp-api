@@ -5,7 +5,7 @@ import { UpdateMissionCommentDto } from "./dto/update-mission-comment.dto";
 import { FindMissionCommentsDto } from "./dto/find-mission-comments.dto";
 import { MissionCommentsGateway } from "./mission-comments.gateway";
 import { Prisma } from "@prisma/client";
-import { MinioService } from "src/infrastructure/minio/minio.service";
+import { StorageService } from "src/infrastructure/storage/storage.service";
 import { Multer } from "multer";
 import { attachmentInclude, uploadAttachmentFiles } from "src/shared/utils/upload-attachments";
 import { commentReplyUserSelect, commentUserSelect } from "src/shared/utils/comment-user-select";
@@ -18,7 +18,7 @@ import { NotificationGroup, NotificationType } from "@prisma/client";
 export class MissionCommentsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly minioService: MinioService,
+    private readonly storageService: StorageService,
     @Inject(forwardRef(() => MissionCommentsGateway))
     private readonly gateway: MissionCommentsGateway,
     private readonly userRestrictionsService: UserRestrictionsService,
@@ -75,7 +75,7 @@ export class MissionCommentsService {
       replyId = dto.replyId as string;
     }
 
-    const uploadedAttachments = await uploadAttachmentFiles(this.minioService, attachmentFiles);
+    const uploadedAttachments = await uploadAttachmentFiles(this.storageService, attachmentFiles);
 
     const comment = await this.prisma.missionComment.create({
       data: {
@@ -214,7 +214,7 @@ export class MissionCommentsService {
 
     const removedAttachmentIds = parseRemovedAttachmentIds(dto.removedAttachmentIds);
     const uploadedAttachments = await syncAttachmentUpdates({
-      minioService: this.minioService,
+      storageService: this.storageService,
       existing: comment.attachments,
       removedAttachmentIds,
       newFiles: attachmentFiles,
@@ -272,7 +272,7 @@ export class MissionCommentsService {
     });
 
     for (const fileId of fileIds) {
-      await this.minioService.deleteFile(fileId);
+      await this.storageService.deleteFile(fileId);
     }
 
     this.gateway.emitDeletedComment(missionId, id);

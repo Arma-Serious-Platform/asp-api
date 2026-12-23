@@ -12,7 +12,7 @@ import { UpdateChatDto } from './dto/update-chat.dto';
 import { UpdateMessageDto } from './dto/update-message.dto';
 import { AddChatMembersDto } from './dto/add-chat-members.dto';
 import { ChatType, NotificationGroup, NotificationType } from '@prisma/client';
-import { MinioService } from 'src/infrastructure/minio/minio.service';
+import { StorageService } from 'src/infrastructure/storage/storage.service';
 import { Multer } from 'multer';
 import {
   attachmentInclude,
@@ -75,7 +75,7 @@ const messageInclude = {
 export class ChatsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly minioService: MinioService,
+    private readonly storageService: StorageService,
     private readonly userRestrictionsService: UserRestrictionsService,
     private readonly notificationsService: NotificationsService,
   ) {}
@@ -263,7 +263,7 @@ export class ChatsService {
     }
 
     const uploadedAttachments = await uploadAttachmentFiles(
-      this.minioService,
+      this.storageService,
       attachmentFiles,
     );
 
@@ -424,7 +424,7 @@ export class ChatsService {
       dto.removedAttachmentIds,
     );
     const uploadedAttachments = await syncAttachmentUpdates({
-      minioService: this.minioService,
+      storageService: this.storageService,
       existing: message.attachments,
       removedAttachmentIds,
       newFiles: attachmentFiles,
@@ -498,7 +498,7 @@ export class ChatsService {
     });
 
     for (const fileId of fileIds) {
-      await this.minioService.deleteFile(fileId);
+      await this.storageService.deleteFile(fileId);
     }
 
     return { message: 'Message deleted successfully', id: messageId, chatId };

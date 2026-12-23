@@ -6,8 +6,8 @@ import {
 import { NewsType, NotificationGroup, NotificationType, Prisma } from '@prisma/client';
 import { Multer } from 'multer';
 import { PrismaService } from 'src/infrastructure/prisma/prisma.service';
-import { MinioService } from 'src/infrastructure/minio/minio.service';
-import { ASP_BUCKET } from 'src/infrastructure/minio/minio.lib';
+import { StorageService } from 'src/infrastructure/storage/storage.service';
+import { ASP_BUCKET } from 'src/infrastructure/storage/storage.lib';
 import {
   attachmentInclude,
   uploadAttachmentFiles,
@@ -27,7 +27,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 export class NewsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly minioService: MinioService,
+    private readonly storageService: StorageService,
     private readonly channelAnnouncements: ChannelAnnouncementsService,
     private readonly notificationsService: NotificationsService,
   ) {}
@@ -90,7 +90,7 @@ export class NewsService {
   }
 
   async uploadContentMedia(file: Multer.File) {
-    const uploaded = await this.minioService.uploadFile(
+    const uploaded = await this.storageService.uploadFile(
       ASP_BUCKET.NEWS_IMAGES,
       file,
     );
@@ -182,7 +182,7 @@ export class NewsService {
 
     let imageId: string | undefined;
     if (image) {
-      const uploaded = await this.minioService.uploadFile(
+      const uploaded = await this.storageService.uploadFile(
         ASP_BUCKET.NEWS_IMAGES,
         image,
       );
@@ -190,7 +190,7 @@ export class NewsService {
     }
 
     const uploadedAttachments = await uploadAttachmentFiles(
-      this.minioService,
+      this.storageService,
       attachmentFiles,
     );
 
@@ -262,7 +262,7 @@ export class NewsService {
     );
 
     const newAttachments = await syncAttachmentUpdates({
-      minioService: this.minioService,
+      storageService: this.storageService,
       existing: existing.attachments,
       removedAttachmentIds,
       newFiles: attachmentFiles,
@@ -272,18 +272,18 @@ export class NewsService {
 
     let imageId: string | null | undefined = undefined;
     if (image) {
-      const uploaded = await this.minioService.uploadFile(
+      const uploaded = await this.storageService.uploadFile(
         ASP_BUCKET.NEWS_IMAGES,
         image,
       );
       imageId = uploaded.id;
       if (existing.imageId) {
-        await this.minioService.deleteFile(existing.imageId);
+        await this.storageService.deleteFile(existing.imageId);
       }
     } else if (dto.removeImage) {
       imageId = null;
       if (existing.imageId) {
-        await this.minioService.deleteFile(existing.imageId);
+        await this.storageService.deleteFile(existing.imageId);
       }
     }
 
@@ -350,11 +350,11 @@ export class NewsService {
     await this.prisma.news.delete({ where: { id } });
 
     if (existing.imageId) {
-      await this.minioService.deleteFile(existing.imageId);
+      await this.storageService.deleteFile(existing.imageId);
     }
 
     for (const attachment of existing.attachments) {
-      await this.minioService.deleteFile(attachment.fileId);
+      await this.storageService.deleteFile(attachment.fileId);
     }
 
     return { message: 'News deleted successfully' };

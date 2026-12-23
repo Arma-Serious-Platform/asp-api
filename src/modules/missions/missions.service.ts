@@ -1,9 +1,9 @@
 import { PrismaService } from "src/infrastructure/prisma/prisma.service";
 import { FindMissionsDto, MissionOrderBy } from "./dto/find-missions.dto";
 import { CreateMissionDto } from "./dto/create-mission.dto";
-import { ASP_BUCKET } from "src/infrastructure/minio/minio.lib";
-import { MinioService } from "src/infrastructure/minio/minio.service";
-import { resolveMissionVersionBucket } from "src/infrastructure/minio/mission-version-bucket";
+import { ASP_BUCKET } from "src/infrastructure/storage/storage.lib";
+import { StorageService } from "src/infrastructure/storage/storage.service";
+import { resolveMissionVersionBucket } from "src/infrastructure/storage/mission-version-bucket";
 import { CreateMissionVersionDto } from "./dto/create-mission-version.dto";
 import { MissionGameSide, MissionObjective, MissionStatus, MissionType, Prisma, State, UserRole } from "@prisma/client";
 import { UpdateMissionDto } from "./dto/update-mission.dto";
@@ -43,7 +43,7 @@ export class MissionsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly minioService: MinioService,
+    private readonly storageService: StorageService,
     private readonly pboParserService: PboParserService,
     private readonly headquartersService: HeadquartersService,
   ) { }
@@ -208,7 +208,7 @@ export class MissionsService {
   }
 
   private async assertUniqueMissionFileName(file: File, currentFilename?: string) {
-    const filename = await this.minioService.resolveStoredObjectName(file);
+    const filename = await this.storageService.resolveStoredObjectName(file);
     if (!filename) {
       return;
     }
@@ -576,7 +576,7 @@ export class MissionsService {
     let fileId: string | null = null;
 
     if (image) {
-      const file = await this.minioService.uploadFile(ASP_BUCKET.MISSION_IMAGES, image);
+      const file = await this.storageService.uploadFile(ASP_BUCKET.MISSION_IMAGES, image);
 
       fileId = file.id;
     }
@@ -651,7 +651,7 @@ export class MissionsService {
     let newFileId: string | null = null;
 
     if (image) {
-      const file = await this.minioService.uploadFile(ASP_BUCKET.MISSION_IMAGES, image);
+      const file = await this.storageService.uploadFile(ASP_BUCKET.MISSION_IMAGES, image);
 
       newFileId = file.id;
     }
@@ -800,7 +800,7 @@ export class MissionsService {
     });
 
     for (const fileId of fileIdsToDelete) {
-      await this.minioService.deleteFile(fileId);
+      await this.storageService.deleteFile(fileId);
     }
 
     return { id: missionId };
@@ -866,15 +866,15 @@ export class MissionsService {
       MissionStatus.PENDING_APPROVAL,
       mission.missionType,
     );
-    const { id: fileId } = await this.minioService.uploadFile(versionBucket, dto.file);
+    const { id: fileId } = await this.storageService.uploadFile(versionBucket, dto.file);
     const uploadedAttackScreenshots = await Promise.all(
-      attackScreenshots.map((screenshot) => this.minioService.uploadFile(ASP_BUCKET.MISSION_IMAGES, screenshot)),
+      attackScreenshots.map((screenshot) => this.storageService.uploadFile(ASP_BUCKET.MISSION_IMAGES, screenshot)),
     );
     const uploadedDefenseScreenshots = await Promise.all(
-      defenseScreenshots.map((screenshot) => this.minioService.uploadFile(ASP_BUCKET.MISSION_IMAGES, screenshot)),
+      defenseScreenshots.map((screenshot) => this.storageService.uploadFile(ASP_BUCKET.MISSION_IMAGES, screenshot)),
     );
     const uploadedFriendlyScreenshots = await Promise.all(
-      friendlyScreenshots.map((screenshot) => this.minioService.uploadFile(ASP_BUCKET.MISSION_IMAGES, screenshot)),
+      friendlyScreenshots.map((screenshot) => this.storageService.uploadFile(ASP_BUCKET.MISSION_IMAGES, screenshot)),
     );
 
     const created = await this.prisma.missionVersion.create({
@@ -1063,7 +1063,7 @@ export class MissionsService {
         MissionStatus.PENDING_APPROVAL,
         missionVersion.mission.missionType,
       );
-      const newFile = await this.minioService.uploadFile(versionBucket, file);
+      const newFile = await this.storageService.uploadFile(versionBucket, file);
       previousFileId = missionVersion.fileId;
       shouldDeletePreviousFileObject =
         missionVersion.file.bucket !== newFile.bucket ||
@@ -1194,17 +1194,17 @@ export class MissionsService {
     }
 
     const uploadedAttackScreenshots = await Promise.all(
-      attackScreenshots.map((screenshot) => this.minioService.uploadFile(ASP_BUCKET.MISSION_IMAGES, screenshot)),
+      attackScreenshots.map((screenshot) => this.storageService.uploadFile(ASP_BUCKET.MISSION_IMAGES, screenshot)),
     );
     uploadedScreenshotFileIdsToRollback.push(...uploadedAttackScreenshots.map((screenshot) => screenshot.id));
 
     const uploadedDefenseScreenshots = await Promise.all(
-      defenseScreenshots.map((screenshot) => this.minioService.uploadFile(ASP_BUCKET.MISSION_IMAGES, screenshot)),
+      defenseScreenshots.map((screenshot) => this.storageService.uploadFile(ASP_BUCKET.MISSION_IMAGES, screenshot)),
     );
     uploadedScreenshotFileIdsToRollback.push(...uploadedDefenseScreenshots.map((screenshot) => screenshot.id));
 
     const uploadedFriendlyScreenshots = await Promise.all(
-      friendlyScreenshots.map((screenshot) => this.minioService.uploadFile(ASP_BUCKET.MISSION_IMAGES, screenshot)),
+      friendlyScreenshots.map((screenshot) => this.storageService.uploadFile(ASP_BUCKET.MISSION_IMAGES, screenshot)),
     );
     uploadedScreenshotFileIdsToRollback.push(...uploadedFriendlyScreenshots.map((screenshot) => screenshot.id));
 
@@ -1262,14 +1262,14 @@ export class MissionsService {
 
       if (previousFileId) {
         if (shouldDeletePreviousFileObject) {
-          await this.minioService.deleteFile(previousFileId);
+          await this.storageService.deleteFile(previousFileId);
         } else {
-          await this.minioService.deleteFileRecord(previousFileId);
+          await this.storageService.deleteFileRecord(previousFileId);
         }
       }
 
       for (const fileIdToDelete of fileIdsToDeleteAfterUpdate) {
-        await this.minioService.deleteFile(fileIdToDelete);
+        await this.storageService.deleteFile(fileIdToDelete);
       }
 
       const rebuildFriendlySlots =
@@ -1290,7 +1290,7 @@ export class MissionsService {
       return this.omitMissionSlotTrees(updated);
     } catch (error) {
       for (const uploadedFileId of uploadedScreenshotFileIdsToRollback) {
-        await this.minioService.deleteFile(uploadedFileId);
+        await this.storageService.deleteFile(uploadedFileId);
       }
       throw error;
     }
@@ -1355,7 +1355,7 @@ export class MissionsService {
     });
 
     for (const fileId of fileIdsToDelete) {
-      await this.minioService.deleteFile(fileId);
+      await this.storageService.deleteFile(fileId);
     }
 
     return { id: missionVersionId };
@@ -1401,7 +1401,7 @@ export class MissionsService {
       dto.status,
       version.mission.missionType,
     );
-    await this.minioService.moveFileToBucket(version.fileId, targetBucket);
+    await this.storageService.moveFileToBucket(version.fileId, targetBucket);
 
     const updated = await this.prisma.missionVersion.update({
       where: { id: versionId },

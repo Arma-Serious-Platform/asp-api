@@ -1,6 +1,6 @@
 {
   "name": "asp-api",
-  "version": "1.6.0",
+  "version": "1.8.0",
   "description": "",
   "author": "",
   "private": true,
@@ -20,9 +20,13 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "test:e2e:oidc": "nest build && jest --config ./test/jest-e2e.json --runInBand --testPathPattern oidc",
-    "oidc:keys": "node scripts/oidc-generate-keys.js"
+    "oidc:keys": "node scripts/oidc-generate-keys.js",
+    "storage:init": "ts-node --transpile-only src/scripts/storage-init.ts",
+    "storage:migrate": "ts-node --transpile-only src/scripts/storage-migrate.ts",
+    "storage:rewrite-urls": "ts-node --transpile-only src/scripts/storage-rewrite-urls.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1196.0",
     "@nestjs-modules/mailer": "^2.0.2",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.2",
@@ -42,7 +46,6 @@
     "dotenv": "^16.5.0",
     "file-type": "^21.0.0",
     "gamedig": "^5.3.1",
-    "minio": "^8.0.6",
     "multer": "^2.0.2",
     "oidc-provider": "9.13.1",
     "otplib": "^13.4.1",

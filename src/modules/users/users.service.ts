@@ -39,8 +39,8 @@ import {
 } from '@prisma/client';
 import { UnbanUserDto } from './dto/unban-user.dto';
 import { GetUsersDto } from './dto/get-users.dto';
-import { ASP_BUCKET } from 'src/infrastructure/minio/minio.lib';
-import { MinioService } from 'src/infrastructure/minio/minio.service';
+import { ASP_BUCKET } from 'src/infrastructure/storage/storage.lib';
+import { StorageService } from 'src/infrastructure/storage/storage.service';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { UpdateMeDto } from './dto/update-me.dto';
 import { ChangeNicknameDto } from './dto/change-nickname.dto';
@@ -97,7 +97,7 @@ export class UsersService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly mailerService: MailerService,
-    private readonly minioService: MinioService,
+    private readonly storageService: StorageService,
     private readonly twoFactorService: TwoFactorService,
     private readonly usersHistoryService: UsersHistoryService,
     @Inject(forwardRef(() => NotificationsService))
@@ -2092,10 +2092,10 @@ export class UsersService {
     }
 
     if (user.avatarId) {
-      await this.minioService.deleteFile(user.avatarId);
+      await this.storageService.deleteFile(user.avatarId);
     }
 
-    const avatarUrl = await this.minioService.uploadFile(
+    const avatarUrl = await this.storageService.uploadFile(
       ASP_BUCKET.AVATARS,
       avatar,
     );

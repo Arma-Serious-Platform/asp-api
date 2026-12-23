@@ -5,7 +5,7 @@ import { PrismaModule } from 'src/infrastructure/prisma/prisma.module';
 import { ConfigModule } from '@nestjs/config';
 import { UsersModule } from '../users/users.module';
 import { JwtModule } from '@nestjs/jwt';
-import { MinioModule } from 'src/infrastructure/minio/minio.module';
+import { StorageModule } from 'src/infrastructure/storage/storage.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
@@ -14,7 +14,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     ConfigModule.forRoot(),
     PrismaModule,
     UsersModule,
-    MinioModule,
+    StorageModule,
     NotificationsModule,
   ],
   controllers: [SquadsController],

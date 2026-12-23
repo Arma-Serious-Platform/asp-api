@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { SquadRole } from '@prisma/client';
-import { ASP_BUCKET } from 'src/infrastructure/minio/minio.lib';
-import { MinioService } from 'src/infrastructure/minio/minio.service';
+import { ASP_BUCKET } from 'src/infrastructure/storage/storage.lib';
+import { StorageService } from 'src/infrastructure/storage/storage.service';
 import { PrismaService } from 'src/infrastructure/prisma/prisma.service';
 import { CreateSpecializationDto } from './dto/create-specialization.dto';
 import { UpdateSpecializationDto } from './dto/update-specialization.dto';
@@ -10,7 +10,7 @@ import { UpdateSpecializationDto } from './dto/update-specialization.dto';
 export class SpecializationsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly minioService: MinioService,
+    private readonly storageService: StorageService,
   ) {}
 
   private readonly includeIcon = {
@@ -57,7 +57,7 @@ export class SpecializationsService {
     }
 
     const uploadedIcon = icon
-      ? await this.minioService.uploadFile(ASP_BUCKET.SPECIALIZATION_ICONS, icon)
+      ? await this.storageService.uploadFile(ASP_BUCKET.SPECIALIZATION_ICONS, icon)
       : null;
 
     return this.prisma.specialization.create({
@@ -98,7 +98,7 @@ export class SpecializationsService {
     }
 
     const uploadedIcon = icon
-      ? await this.minioService.uploadFile(ASP_BUCKET.SPECIALIZATION_ICONS, icon)
+      ? await this.storageService.uploadFile(ASP_BUCKET.SPECIALIZATION_ICONS, icon)
       : null;
 
     const updated = await this.prisma.specialization.update({
@@ -112,7 +112,7 @@ export class SpecializationsService {
     });
 
     if (uploadedIcon && specialization.iconId) {
-      await this.minioService.deleteFile(specialization.iconId);
+      await this.storageService.deleteFile(specialization.iconId);
     }
 
     return updated;
@@ -136,7 +136,7 @@ export class SpecializationsService {
     });
 
     if (specialization.iconId) {
-      await this.minioService.deleteFile(specialization.iconId);
+      await this.storageService.deleteFile(specialization.iconId);
     }
 
     return { id };

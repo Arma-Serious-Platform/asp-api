@@ -22,8 +22,10 @@ services:
         condition: service_healthy
         # db only runs with the "db" profile; deployments with an external DATABASE_URL skip it.
         required: false
-      minio:
-        condition: service_started
+      rustfs:
+        condition: service_healthy
+        # rustfs only runs with the "s3" profile; production uses an external S3 service.
+        required: false
     networks:
       - asp-network
     restart: unless-stopped
@@ -51,7 +53,39 @@ services:
       timeout: 5s
       retries: 10
 
+  # Local S3 storage. Create the bucket once with `yarn storage:init`.
+  rustfs:
+    profiles: ["s3"]
+    container_name: ${COMPOSE_PROJECT_NAME:-asp}-rustfs
+    image: rustfs/rustfs:1.0.7
+    environment:
+      - RUSTFS_VOLUMES=/data
+      - RUSTFS_ADDRESS=0.0.0.0:9000
+      - RUSTFS_CONSOLE_ADDRESS=0.0.0.0:9001
+      - RUSTFS_CONSOLE_ENABLE=true
+      # The site reads mission screenshots with fetch().
+      - RUSTFS_CORS_ALLOWED_ORIGINS=*
+      - RUSTFS_ACCESS_KEY=${S3_ACCESS_KEY_ID}
+      - RUSTFS_SECRET_KEY=${S3_SECRET_ACCESS_KEY}
+    ports:
+      - ${RUSTFS_PORT:-9100}:9000
+      - ${RUSTFS_UI_PORT:-9101}:9001
+    networks:
+      - asp-network
+    restart: unless-stopped
+    volumes:
+      # Named volume: the container runs as UID 10001 and could not write to a bind mount.
+      - rustfs-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Old storage, kept only as the source for `yarn storage:migrate` and for
+  # rollback. Remove together with the MINIO_* variables after the migration.
   minio:
+    profiles: ["minio"]
     container_name: ${COMPOSE_PROJECT_NAME:-asp}-minio
     image: minio/minio
     environment:
@@ -71,6 +105,9 @@ services:
     restart: unless-stopped
     volumes:
       - ../files/minio-data:/data
+
+volumes:
+  rustfs-data:
 
 networks:
   asp-network:

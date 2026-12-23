@@ -1,52 +1,48 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Client } from 'minio';
+import {
+  CopyObjectCommand,
+  DeleteObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { PrismaService } from '../prisma/prisma.service';
 
 import { Multer } from 'multer';
 import { fileTypeFromBuffer } from 'file-type';
 import sharp from 'sharp';
 import { v4 as uuid } from 'uuid';
-import { ASP_BUCKET } from './minio.lib';
+import { ASP_BUCKET } from './storage.lib';
+import {
+  buildCopySource,
+  buildObjectKey,
+  buildPublicUrl,
+  createS3Client,
+  getStorageConfig,
+  isNotFoundError,
+  StorageConfig,
+} from './storage.config';
 import {
   buildStorageHeaders,
   resolveContentType,
 } from 'src/shared/utils/file-signature';
 
 @Injectable()
-export class MinioService {
-  private readonly logger = new Logger(MinioService.name);
+export class StorageService {
+  private readonly logger = new Logger(StorageService.name);
 
-  private readonly minioClient: Client;
+  private readonly config: StorageConfig;
+  private readonly client: S3Client;
 
   constructor(private readonly prisma: PrismaService) {
-    this.minioClient = new Client({
-      endPoint: process.env.MINIO_ENDPOINT || 'localhost',
-      port: Number(process.env.MINIO_PORT) || 9000,
-      useSSL: process.env.MINIO_PORT === '443',
-      region: 'us-east-1',
-      accessKey: process.env.MINIO_ROOT_USER,
-      secretKey: process.env.MINIO_SECRET_KEY,
-    });
+    this.config = getStorageConfig();
+    this.client = createS3Client(this.config);
   }
 
   private async convertImageToWebp(file: Multer.File) {
     const buffer = await sharp(file.buffer).webp().toBuffer();
 
     return buffer;
-  }
-
-  private buildPublicUrl(
-    bucket: ASP_BUCKET,
-    objectName: string,
-    cacheKey?: string,
-  ): string {
-    const isLocal = process.env.MINIO_ENDPOINT === 'localhost';
-    const host = process.env.MINIO_ENDPOINT || 'localhost';
-    const port = process.env.MINIO_PORT || '9000';
-    const proto = isLocal ? 'http' : 'https';
-    const portPart = isLocal ? `:${port}` : '';
-    const base = `${proto}://${host}${portPart}/${bucket}/${objectName}`;
-    return cacheKey ? `${base}?v=${encodeURIComponent(cacheKey)}` : base;
   }
 
   private buildObjectName(file: Multer.File, id: string, extension: string, isWebpConversion: boolean): string {
@@ -94,55 +90,35 @@ export class MinioService {
     return this.buildObjectName(file, '', extension, false);
   }
 
-  private isBucketAlreadyOwnedError(error: unknown) {
-    return (
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      (error as { code?: string }).code === 'BucketAlreadyOwnedByYou'
-    );
+  /** False only when the object is missing; any other storage error is thrown. */
+  private async objectExists(folder: string, filename: string) {
+    try {
+      await this.client.send(
+        new HeadObjectCommand({
+          Bucket: this.config.bucket,
+          Key: buildObjectKey(folder, filename),
+        }),
+      );
+      return true;
+    } catch (error) {
+      if (isNotFoundError(error)) {
+        return false;
+      }
+      throw error;
+    }
   }
 
-  private async ensureBucket(bucket: ASP_BUCKET) {
-    try {
-      const exists = await this.minioClient
-        .bucketExists(bucket)
-        .catch(() => false);
-
-      const policy = {
-        Version: '2012-10-17',
-        Statement: [
-          {
-            Effect: 'Allow',
-            Principal: { AWS: ['*'] },
-            Action: ['s3:GetObject'],
-            Resource: [`arn:aws:s3:::${bucket}/*`],
-          },
-        ],
-      };
-
-      if (!exists) {
-        this.logger.log(`Bucket "${bucket}" not found. Creating...`);
-        try {
-          await this.minioClient.makeBucket(bucket, 'us-east-1');
-        } catch (error) {
-          if (!this.isBucketAlreadyOwnedError(error)) {
-            throw error;
-          }
-        }
-      }
-
-      await this.minioClient.setBucketPolicy(bucket, JSON.stringify(policy));
-    } catch (error) {
-      this.logger.error('Failed to ensure bucket', error);
-      throw new Error('Failed to ensure bucket');
-    }
+  private async removeObject(folder: string, filename: string) {
+    await this.client.send(
+      new DeleteObjectCommand({
+        Bucket: this.config.bucket,
+        Key: buildObjectKey(folder, filename),
+      }),
+    );
   }
 
   async uploadFile(bucket: ASP_BUCKET, file: Multer.File) {
     try {
-      await this.ensureBucket(bucket);
-
       let buffer: Buffer = file.buffer as Buffer;
 
       const id = uuid();
@@ -155,16 +131,25 @@ export class MinioService {
       if (!extension) throw new Error('Unsupported file type');
 
       const objectName = this.buildObjectName(file, id, extension, isWebpConversion);
-      const url = this.buildPublicUrl(bucket, objectName, id);
+      const url = buildPublicUrl(this.config.publicUrl, bucket, objectName, id);
 
       const contentType = isWebpConversion
         ? 'image/webp'
         : await resolveContentType(file);
 
-      await this.minioClient.putObject(bucket, objectName, buffer, buffer.length, {
-        'Cache-Control': 'no-cache, no-store, must-revalidate',
-        ...buildStorageHeaders(contentType, file.originalname),
-      });
+      const headers = buildStorageHeaders(contentType, file.originalname);
+
+      await this.client.send(
+        new PutObjectCommand({
+          Bucket: this.config.bucket,
+          Key: buildObjectKey(bucket, objectName),
+          Body: buffer,
+          ContentLength: buffer.length,
+          CacheControl: 'no-cache, no-store, must-revalidate',
+          ContentType: headers['Content-Type'],
+          ContentDisposition: headers['Content-Disposition'],
+        }),
+      );
 
       const dbFile = await this.prisma.file.create({
         select: {
@@ -189,8 +174,8 @@ export class MinioService {
   }
 
   /**
-   * Copies the object to another bucket (same object key), removes the old object,
-   * and updates the File row (including `url`, which changes when the bucket changes).
+   * Copies the object to another folder (same file name), removes the old object,
+   * and updates the File row (including `url`, which changes when the folder changes).
    */
   async moveFileToBucket(fileId: string, targetBucket: ASP_BUCKET) {
     const file = await this.prisma.file.findUnique({ where: { id: fileId } });
@@ -203,28 +188,30 @@ export class MinioService {
       return file;
     }
 
-    await this.ensureBucket(targetBucket);
-
-    const sourceObject = `/${file.bucket}/${file.filename}`;
-    const objectExists = await this.minioClient
-      .statObject(file.bucket, file.filename)
-      .then(() => true)
-      .catch(() => false);
-
-    if (objectExists) {
-      await this.minioClient.copyObject(
-        targetBucket,
-        file.filename,
-        sourceObject,
+    if (await this.objectExists(file.bucket, file.filename)) {
+      await this.client.send(
+        new CopyObjectCommand({
+          Bucket: this.config.bucket,
+          Key: buildObjectKey(targetBucket, file.filename),
+          CopySource: buildCopySource(
+            this.config.bucket,
+            buildObjectKey(file.bucket, file.filename),
+          ),
+        }),
       );
-      await this.minioClient.removeObject(file.bucket, file.filename);
+      await this.removeObject(file.bucket, file.filename);
     }
 
     return this.prisma.file.update({
       where: { id: fileId },
       data: {
         bucket: targetBucket,
-        url: this.buildPublicUrl(targetBucket, file.filename, file.id),
+        url: buildPublicUrl(
+          this.config.publicUrl,
+          targetBucket,
+          file.filename,
+          file.id,
+        ),
       },
       select: {
         id: true,
@@ -243,15 +230,10 @@ export class MinioService {
         return true;
       }
 
-      const exists = await this.minioClient
-        .statObject(file.bucket, file.filename)
-        .then(() => true)
-        .catch(() => false);
-
-      if (exists) {
-        await this.minioClient.removeObject(file.bucket, file.filename);
+      if (await this.objectExists(file.bucket, file.filename)) {
+        await this.removeObject(file.bucket, file.filename);
       } else {
-        this.logger.warn(`File object missing in MinIO, deleting DB row only: ${file.bucket}/${file.filename}`);
+        this.logger.warn(`File object missing in storage, deleting DB row only: ${file.bucket}/${file.filename}`);
       }
 
       await this.prisma.file.delete({ where: { id: fileId } });

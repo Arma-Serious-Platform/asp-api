@@ -1,7 +1,7 @@
 import { MissionStatus, MissionType } from '@prisma/client';
-import { ASP_BUCKET } from './minio.lib';
+import { ASP_BUCKET } from './storage.lib';
 
-/** MinIO bucket for a mission version PBO from review status and mission type. */
+/** Storage folder for a mission version PBO from review status and mission type. */
 export function resolveMissionVersionBucket(
   status: MissionStatus,
   missionType: MissionType,
