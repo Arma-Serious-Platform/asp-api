@@ -23,7 +23,12 @@
 
 ## Description
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+API of the Arma Serious Platform, built with the [Nest](https://github.com/nestjs/nest) framework.
+
+More documentation (in Ukrainian):
+
+- [Sign in with VTG (OpenID Connect)](docs/sso.md)
+- [File storage (S3)](docs/storage.md)
 
 ## Project setup
 
