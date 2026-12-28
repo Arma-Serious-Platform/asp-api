@@ -1659,6 +1659,13 @@ export class UsersService {
       activationTokenExpiresAt: true,
       email: true,
       lastIp: true,
+      tokensValidAfter: true,
+      twoFactorEnabled: true,
+      twoFactorSecret: true,
+      twoFactorPendingSecret: true,
+      twoFactorPendingSecretAt: true,
+      // Unsalted hash of the SteamID: brute-forcing it reveals the SteamID.
+      GUID: true,
       ...(canSeeSensitiveUsersData
         ? {}
         : {
